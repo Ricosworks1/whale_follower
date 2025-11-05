@@ -1,4 +1,4 @@
-"""Main entry point for Whale Follower bot"""
+"""Main entry point for Hyperliquid Whale Signal Bot"""
 
 import asyncio
 import signal
@@ -9,49 +9,56 @@ from src.config import settings
 from src.utils.logger import setup_logging
 from src.core.events import EventBus
 from src.core.coordinator import AgentCoordinator
-from src.agents.whale_detector import WhaleDetectorAgent
-from src.agents.strategy_analyzer import StrategyAnalyzerAgent
-from src.agents.risk_manager import RiskManagerAgent
-from src.agents.execution import ExecutionAgent
-from src.agents.alerter import AlertAgent
+from src.agents.hyperliquid_whale_detector import HyperliquidWhaleDetector
+from src.agents.telegram_notifier import TelegramNotifier
 
 
-class WhaleFollowerBot:
-    """Main bot controller"""
+class HyperliquidWhaleBot:
+    """Hyperliquid Whale Signal Bot"""
 
     def __init__(self) -> None:
         self.event_bus = EventBus()
         self.coordinator = AgentCoordinator(self.event_bus)
         self.running = False
-        self._health_monitor_task: Optional[asyncio.Task] = None
 
     def setup_agents(self) -> None:
-        """Initialize and register all agents"""
+        """Initialize and register agents"""
         logger.info("Setting up agents...")
 
-        # Create and register agents
-        whale_detector = WhaleDetectorAgent(self.event_bus)
-        strategy_analyzer = StrategyAnalyzerAgent(self.event_bus)
-        risk_manager = RiskManagerAgent(self.event_bus)
-        execution = ExecutionAgent(self.event_bus)
-        alerter = AlertAgent(self.event_bus)
+        # Create agents
+        whale_detector = HyperliquidWhaleDetector(self.event_bus)
+        telegram_notifier = TelegramNotifier(self.event_bus)
 
         # Register with coordinator
         self.coordinator.register_agent(whale_detector)
-        self.coordinator.register_agent(strategy_analyzer)
-        self.coordinator.register_agent(risk_manager)
-        self.coordinator.register_agent(execution)
-        self.coordinator.register_agent(alerter)
+        self.coordinator.register_agent(telegram_notifier)
 
-        logger.info("All agents registered")
+        logger.info("Agents registered")
 
     async def start(self) -> None:
         """Start the bot"""
         logger.info("=" * 80)
-        logger.info("🐋 Whale Follower Bot Starting...")
+        logger.info("🐋 Hyperliquid Whale Signal Bot Starting...")
         logger.info("=" * 80)
 
         self.print_config()
+
+        # Check Telegram configuration
+        if not settings.telegram_bot_token or not settings.telegram_chat_id:
+            logger.error("")
+            logger.error("❌ ERROR: Telegram configuration missing!")
+            logger.error("")
+            logger.error("This bot requires Telegram to send whale signals.")
+            logger.error("Please configure your .env file with:")
+            logger.error("  TELEGRAM_BOT_TOKEN=your_bot_token")
+            logger.error("  TELEGRAM_CHAT_ID=your_chat_id")
+            logger.error("")
+            logger.error("To get started:")
+            logger.error("  1. Message @BotFather on Telegram to create a bot")
+            logger.error("  2. Get your chat ID from @userinfobot")
+            logger.error("  3. Add both to your .env file")
+            logger.error("")
+            raise ValueError("Telegram configuration required")
 
         # Setup agents
         self.setup_agents()
@@ -59,30 +66,19 @@ class WhaleFollowerBot:
         # Start all agents
         await self.coordinator.start_all()
 
-        # Start health monitor
-        self._health_monitor_task = asyncio.create_task(self.coordinator.monitor_health())
-
         self.running = True
-        logger.info("✅ Whale Follower Bot is running!")
+        logger.info("✅ Bot is running! Whale signals will be sent to Telegram.")
         logger.info("Press Ctrl+C to stop")
 
     async def stop(self) -> None:
         """Stop the bot"""
-        logger.info("Stopping Whale Follower Bot...")
+        logger.info("Stopping bot...")
         self.running = False
-
-        # Stop health monitor
-        if self._health_monitor_task:
-            self._health_monitor_task.cancel()
-            try:
-                await self._health_monitor_task
-            except asyncio.CancelledError:
-                pass
 
         # Stop all agents
         await self.coordinator.stop_all()
 
-        logger.info("✅ Whale Follower Bot stopped")
+        logger.info("✅ Bot stopped")
 
     async def run_forever(self) -> None:
         """Run the bot until interrupted"""
@@ -93,8 +89,8 @@ class WhaleFollowerBot:
             while self.running:
                 await asyncio.sleep(1)
 
-                # Periodically print status
-                if int(asyncio.get_event_loop().time()) % 60 == 0:
+                # Periodically print status (every 5 minutes)
+                if int(asyncio.get_event_loop().time()) % 300 == 0:
                     self.print_status()
 
         except asyncio.CancelledError:
@@ -105,14 +101,19 @@ class WhaleFollowerBot:
     def print_config(self) -> None:
         """Print configuration"""
         logger.info("Configuration:")
+        logger.info(f"  • Hyperliquid API: {settings.hyperliquid_api_url}")
         logger.info(f"  • Whale Threshold: ${settings.whale_threshold_usd:,.0f}")
-        logger.info(f"  • Max Position Size: ${settings.max_position_size_usd:,.0f}")
-        logger.info(f"  • Max Portfolio Risk: {settings.max_portfolio_risk_percent}%")
-        logger.info(
-            f"  • Live Trading: {'✅ ENABLED' if settings.enable_live_trading else '📝 PAPER MODE'}"
-        )
-        logger.info(f"  • Telegram Alerts: {'✅' if settings.telegram_bot_token else '❌'}")
-        logger.info(f"  • Discord Alerts: {'✅' if settings.discord_webhook_url else '❌'}")
+        logger.info(f"  • Min Position Size: ${settings.min_position_size_usd:,.0f}")
+
+        if settings.tracked_assets_list:
+            logger.info(f"  • Tracked Assets: {', '.join(settings.tracked_assets_list)}")
+        else:
+            logger.info(f"  • Tracked Assets: ALL")
+
+        if settings.whale_addresses_list:
+            logger.info(f"  • Tracked Wallets: {len(settings.whale_addresses_list)}")
+
+        logger.info(f"  • Telegram: ✅ Configured")
 
     def print_status(self) -> None:
         """Print bot status"""
@@ -123,11 +124,21 @@ class WhaleFollowerBot:
 
         for agent_status in status["agents"]:
             metrics = agent_status["metrics"]
-            logger.info(
-                f"  • {agent_status['name']}: {agent_status['status']} "
-                f"(Events: {metrics['events_processed']}, "
-                f"Uptime: {metrics['uptime_seconds']:.0f}s)"
-            )
+            custom = metrics.get("custom_metrics", {})
+
+            if agent_status["name"] == "HyperliquidWhaleDetector":
+                logger.info(
+                    f"  • {agent_status['name']}: {agent_status['status']} | "
+                    f"Trades: {custom.get('whale_trades_detected', 0)}, "
+                    f"Positions: {custom.get('whale_positions_tracked', 0)}"
+                )
+            elif agent_status["name"] == "TelegramNotifier":
+                logger.info(
+                    f"  • {agent_status['name']}: {agent_status['status']} | "
+                    f"Messages: {custom.get('messages_sent', 0)}"
+                )
+            else:
+                logger.info(f"  • {agent_status['name']}: {agent_status['status']}")
 
         logger.info("=" * 80)
 
@@ -138,7 +149,7 @@ async def main() -> None:
     setup_logging()
 
     # Create bot
-    bot = WhaleFollowerBot()
+    bot = HyperliquidWhaleBot()
 
     # Setup signal handlers
     loop = asyncio.get_event_loop()
@@ -157,6 +168,10 @@ async def main() -> None:
         await bot.run_forever()
     except KeyboardInterrupt:
         logger.info("Keyboard interrupt received")
+    except ValueError as e:
+        # Configuration error
+        logger.error(str(e))
+        return
     except Exception as e:
         logger.error(f"Fatal error: {e}", exc_info=True)
     finally:

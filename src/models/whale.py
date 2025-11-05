@@ -1,67 +1,87 @@
-"""Whale detection data models"""
+"""Whale detection data models for Hyperliquid"""
 
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
-from typing import Optional
+from typing import Optional, Dict, Any
 
 
-class TransactionType(Enum):
-    """Type of whale transaction"""
+class TradeDirection(Enum):
+    """Direction of trade"""
 
-    BUY = "buy"
-    SELL = "sell"
-    TRANSFER = "transfer"
-    SWAP = "swap"
+    LONG = "long"
+    SHORT = "short"
 
 
-class ChainType(Enum):
-    """Blockchain type"""
+class PositionSide(Enum):
+    """Position side"""
 
-    ETHEREUM = "ethereum"
-    BSC = "bsc"
-    POLYGON = "polygon"
-    ARBITRUM = "arbitrum"
-    OPTIMISM = "optimism"
-    AVALANCHE = "avalanche"
+    LONG = "long"
+    SHORT = "short"
+    CLOSED = "closed"
 
 
 @dataclass
-class WhaleTransaction:
-    """Represents a whale transaction"""
+class WhaleTrade:
+    """Represents a large trade on Hyperliquid"""
 
-    tx_hash: str
-    chain: ChainType
+    trade_id: str
     wallet_address: str
-    transaction_type: TransactionType
-    token_symbol: str
-    token_address: str
-    amount: float
+    asset: str
+    direction: TradeDirection
+    size: float  # Contract size
+    price: float
     value_usd: float
     timestamp: datetime
-    from_address: str
-    to_address: str
-    gas_price: Optional[float] = None
-    block_number: Optional[int] = None
-    metadata: Optional[dict] = None
+    is_liquidation: bool = False
+    metadata: Optional[Dict[str, Any]] = None
 
     def __str__(self) -> str:
+        direction_emoji = "🟢" if self.direction == TradeDirection.LONG else "🔴"
+        liq_text = " [LIQUIDATION]" if self.is_liquidation else ""
         return (
-            f"Whale {self.transaction_type.value.upper()}: "
-            f"{self.amount:.2f} {self.token_symbol} "
-            f"(${self.value_usd:,.2f}) on {self.chain.value}"
+            f"{direction_emoji} Whale {self.direction.value.upper()}: "
+            f"{self.size:.4f} {self.asset} @ ${self.price:.2f} "
+            f"(${self.value_usd:,.2f}){liq_text}"
+        )
+
+
+@dataclass
+class WhalePosition:
+    """Represents a whale's position on Hyperliquid"""
+
+    wallet_address: str
+    asset: str
+    side: PositionSide
+    size: float
+    entry_price: float
+    current_price: float
+    unrealized_pnl: float
+    leverage: float
+    value_usd: float
+    timestamp: datetime
+    label: Optional[str] = None
+
+    def __str__(self) -> str:
+        pnl_emoji = "📈" if self.unrealized_pnl > 0 else "📉"
+        return (
+            f"{pnl_emoji} Position: {self.side.value.upper()} {self.size:.4f} {self.asset} "
+            f"@ ${self.entry_price:.2f} | "
+            f"P&L: ${self.unrealized_pnl:,.2f} | "
+            f"Leverage: {self.leverage:.1f}x"
         )
 
 
 @dataclass
 class WhaleWallet:
-    """Represents a tracked whale wallet"""
+    """Represents a tracked whale wallet on Hyperliquid"""
 
     address: str
-    chain: ChainType
     label: Optional[str] = None
     total_value_usd: float = 0.0
-    transaction_count: int = 0
+    total_pnl: float = 0.0
+    trade_count: int = 0
+    win_rate: float = 0.0
     first_seen: Optional[datetime] = None
     last_seen: Optional[datetime] = None
     is_active: bool = True
