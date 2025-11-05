@@ -1,0 +1,52 @@
+[tool.poetry]
+name = "whale-follower"
+version = "0.1.0"
+description = "Advanced whale trading bot with agent swarm architecture"
+authors = ["Whale Follower Team"]
+readme = "README.md"
+
+[tool.poetry.dependencies]
+python = "^3.11"
+web3 = "^6.15.0"
+ccxt = "^4.2.0"
+python-telegram-bot = "^20.7"
+discord-py = "^2.3.0"
+pydantic = "^2.5.0"
+pydantic-settings = "^2.1.0"
+sqlalchemy = "^2.0.0"
+aiosqlite = "^0.19.0"
+redis = "^5.0.0"
+asyncio = "^3.4.3"
+aiohttp = "^3.9.0"
+python-dotenv = "^1.0.0"
+loguru = "^0.7.0"
+pandas = "^2.1.0"
+numpy = "^1.26.0"
+ta = "^0.11.0"
+pytest = "^7.4.0"
+pytest-asyncio = "^0.23.0"
+httpx = "^0.26.0"
+
+[tool.poetry.dev-dependencies]
+black = "^23.12.0"
+ruff = "^0.1.0"
+mypy = "^1.7.0"
+pytest-cov = "^4.1.0"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.black]
+line-length = 100
+target-version = ['py311']
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
